@@ -4,7 +4,82 @@ All notable changes to this project are documented in this file.
 
 This changelog is generated from git tags and commit history.
 
-## Unreleased
+## [Unreleased]
+
+## [v3.12.3] - 2026-12-21
+
+### Changed
+
+- Upgrade dependencies: tree-sitter 0.27.3, tree-sitter-language-pack 1.29, jsonschema 0.67, walkdir 3.1, libc 0.2.192 and the
+  rest of the lockfile. tree-sitter-language-pack stays on 1.x: 2.x downloads grammars at runtime.
+
+## [v3.12.2] - 2026-12-01
+
+### Changed
+
+- Upgrade dependencies: tree-sitter-language-pack 1.28, jsonschema 0.63, saphyr 0.4 and tar 8.
+- Python docstrings use the `docstring` node kind. A legacy `string` entry in a configuration still maps to it.
+- Rust doc-comment node kinds are renamed to match the upgraded grammar.
+
+## [v3.12.1] - 2026-11-16
+
+### Changed
+
+- Release builds use fat LTO and one codegen unit at `opt-level = 3`, and strip symbols, so every archive, npm
+  platform package and wheel ships a faster and much smaller binary (#151).
+
+## [v3.12.0] - 2026-11-16
+
+### Added
+
+- `Processor::inspect_with` and `Processor::plan_removals_with` take a closure that supplies the parse tree, so a
+  host that already parsed the file (or reparses incrementally) does not parse it again. The closure receives the
+  grammar resolved from the path and the processor's parser; `uncomment::tree_sitter` re-exports the tree-sitter
+  version in that signature.
+
+### Changed
+
+- npm and PyPI now ship the binary in per-platform packages, so installing on macOS, glibc Linux
+  (x64/arm64) or Windows x64 downloads nothing beyond the registry and works in sandboxes and offline
+  mirrors. `@polylint/uncomment` pins one `@polylint/uncomment-<platform>` package per target as an
+  `optionalDependency` (`darwin-arm64`, `darwin-x64`, `linux-arm64-gnu`, `linux-x64-gnu`,
+  `win32-x64`); PyPI gets one wheel per target (`macosx_11_0_arm64`, `macosx_10_12_x86_64`,
+  `manylinux_2_28_aarch64`, `manylinux_2_28_x86_64`, `win_amd64`) and no sdist.
+- Downloading the release archive from GitHub is now only the fallback, for hosts no platform package
+  matches: the npm `postinstall` skips it when a platform package resolved and no longer fails the
+  install when it cannot download, and the pure-Python `py3-none-any` wheel keeps the first-run
+  downloader (and its `certifi` dependency) for platforms without a wheel.
+
+## [v3.11.1] - 2026-11-16
+
+3.11.0 was prepared but never published; its changes ship in this release.
+
+### Changed
+
+- uncomment moved to the [polylint](https://github.com/polylint) organization: the repository is now
+  `polylint/uncomment`, so the GitHub Action is `polylint/uncomment@v3`, the pre-commit repo is
+  `https://github.com/polylint/uncomment`, and `uncomment init` writes the schema URL from the new home.
+- The npm packages are now `@polylint/uncomment` (the command is still `uncomment`) and
+  `@polylint/opencode-uncomment`. `uncomment-cli` and `@goldziher/opencode-uncomment` are deprecated.
+- Homebrew moves to the `polylint/tap` tap (`brew install polylint/tap/uncomment`), with bottles for macOS 15+
+  on Apple Silicon and Linux x86_64/arm64. Windows has a Scoop manifest in the `polylint` bucket.
+- Dependencies upgraded to their latest releases, including tree-sitter-language-pack 1.25.2.
+
+## [v3.11.0] - unreleased
+
+### Added
+
+- A default `cli` Cargo feature gates the CLI-only dependencies (clap, ignore, indicatif, walkdir).
+  Library consumers build with `default-features = false` and get the per-file `Processor` API without
+  them (#140).
+
+### Changed
+
+- rayon is confined to the CLI's directory walk, so the library no longer runs a global thread pool
+  outside a host's thread budget (#141).
+- Dependencies upgraded, including saphyr 0.3.
+
+## [v3.10.4] - 2026-11-01
 
 ### Fixed
 
@@ -107,7 +182,7 @@ This changelog is generated from git tags and commit history.
 - Markdown is a built-in language, covering `.md`, `.markdown`, `.mdown` and `.mkd`. The grammar
   emits no comment node at all — an HTML comment is raw HTML to CommonMark, so `<!-- … -->` arrives
   as an `html_block`, the same node kind as a `<div align="center">` badge row or a `<details>`
-  block. A block therefore counts as a comment only when its text is *nothing but* one comment:
+  block. A block therefore counts as a comment only when its text is _nothing but_ one comment:
   embedded HTML, a `<!DOCTYPE>`, an unterminated `<!--` (which CommonMark runs to the end of the
   document) and a comment sharing its line with anything else are all left alone.
 
@@ -124,7 +199,7 @@ This changelog is generated from git tags and commit history.
   writes `{{/* ~keep */}}`.
 
   Unlike `if_action`, `range_action` and `define_action`, which all span their own `{{`/`}}`, a comment
-  action has no node covering it: the comment sits between two *bare sibling* delimiter tokens.
+  action has no node covering it: the comment sits between two _bare sibling_ delimiter tokens.
   Removing just the comment leaves `{{}}`, which the grammar rejects and Helm refuses to render
   (`missing value for command`). So the removal widens to the whole action whenever the comment's
   immediate siblings are the delimiters with nothing but whitespace between — a comment sharing its
@@ -174,7 +249,7 @@ This changelog is generated from git tags and commit history.
   clean file into a trailing-whitespace lint failure — `buildifier`, `gofmt`, ruff's `W291` and the
   usual pre-commit whitespace hook all reject it, which is enough to make an otherwise correct run
   unmergeable. Spaces and tabs are consumed, never the newline, so lines cannot splice. A comment
-  with code on *both* sides is untouched, and a standalone comment still loses its whole line.
+  with code on _both_ sides is untouched, and a standalone comment still loses its whole line.
 
   Measured over 6,054 tracked Bazel files: the old behaviour introduced 54 new trailing-whitespace
   lines across 26 files, the new one introduces zero, and the two outputs differ under nothing but
@@ -391,7 +466,7 @@ This changelog is generated from git tags and commit history.
   counted as unsupported and skipped. Collection was built from the built-in languages
   alone and the config was consulted only afterwards, per file — so overriding an
   extension that was already built in worked, and declaring a genuinely new one silently
-  did nothing. Declarations in a config file *below* the invocation directory, under the
+  did nothing. Declarations in a config file _below_ the invocation directory, under the
   paths being processed, now count too: deepest declaration wins.
 
 - `npm install -g uncomment-cli` no longer installs uncomment 2.0.0. A 15 MB macOS arm64
@@ -474,7 +549,7 @@ This changelog is generated from git tags and commit history.
   Such a marker does nothing where it sits — doc comments are preserved anyway unless
   `--remove-doc` is set — while the token travels outward into rendered documentation.
   The marker is left in place when `--remove-doc` is set, where it is the only thing
-  protecting that doc comment, and prose *about* the marker is never rewritten: a line
+  protecting that doc comment, and prose _about_ the marker is never rewritten: a line
   containing backticks, or a commented-out code sample, reads as documentation rather
   than as a directive.
 - Per-file output no longer leads with a removal count when nothing was removed, so a

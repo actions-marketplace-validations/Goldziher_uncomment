@@ -1,21 +1,29 @@
 pub mod ast;
+#[cfg(feature = "cli")]
 pub mod changes;
+#[cfg(feature = "cli")]
 pub mod check;
+#[cfg(feature = "cli")]
 pub mod cli;
 pub mod config;
 pub mod edit;
 pub mod git;
+#[cfg(feature = "cli")]
 pub mod keep;
 pub mod languages;
 pub mod lint;
 pub mod paths;
 pub mod processor;
 pub mod rules;
+#[cfg(feature = "cli")]
 pub mod scan;
 pub mod ui;
 
 pub use processor::{ProcessingOptions, Processor, Removal};
 pub use rules::preservation::PreservationRule;
+/// The tree-sitter version the [`Processor::inspect_with`] and
+/// [`Processor::plan_removals_with`] signatures use, so callers name the same types.
+pub use tree_sitter;
 
 use std::error::Error;
 use std::fmt;

@@ -1,7 +1,7 @@
-# uncomment-cli
+# @polylint/uncomment
 
-[![npm](https://img.shields.io/npm/v/uncomment-cli?style=flat-square&color=2dd4bf&label=npm)](https://www.npmjs.com/package/uncomment-cli)
-[![License: MIT](https://img.shields.io/badge/License-MIT-2dd4bf?style=flat-square)](https://github.com/Goldziher/uncomment/blob/main/LICENSE)
+[![npm](https://img.shields.io/npm/v/@polylint/uncomment?style=flat-square&color=2dd4bf&label=npm)](https://www.npmjs.com/package/@polylint/uncomment)
+[![License: MIT](https://img.shields.io/badge/License-MIT-2dd4bf?style=flat-square)](https://github.com/polylint/uncomment/blob/main/LICENSE)
 
 A blazing fast Rust-based command-line tool that removes comments from your source code. Perfect for cleaning up AI-generated code that comes with excessive explanations.
 
@@ -11,25 +11,40 @@ A blazing fast Rust-based command-line tool that removes comments from your sour
 - 🎯 **100% Accurate** - Never accidentally removes code that looks like comments
 - 🛡️ **Safe by Default** - Preview changes before applying them
 - 🌍 **Multi-language** - 49 built-in languages, 306 available via [tree-sitter-language-pack](https://github.com/kreuzberg-dev/tree-sitter-language-pack)
-- 🔧 **Self-contained** - Installs a single static Rust binary, checksum-verified against the GitHub release
+- 🔧 **Self-contained** - Installs a single prebuilt Rust binary from a per-platform package; no install-time download on supported platforms
 
 ## Installation
 
 ```bash
-pnpm add -g uncomment-cli
+npm i -g @polylint/uncomment
 ```
 
-The postinstall step downloads the pre-compiled binary for your platform and verifies
-it against the release checksum manifest. Prebuilt archives exist for:
+Or run it without installing: `npx @polylint/uncomment .`. The installed command is still
+`uncomment`. This package was previously published as `uncomment-cli`, which is deprecated.
 
-| Platform | Architectures |
+### How the binary gets here
+
+1. **Platform package (primary).** This package lists one platform package per release
+   target under `optionalDependencies`, each carrying one prebuilt binary and marked with
+   the `os`, `cpu` and `libc` it is for. npm installs only the one matching your machine,
+   so the install needs nothing beyond the npm registry (it works in sandboxes and behind
+   registry mirrors), and the registry's integrity hashes cover the binary.
+2. **Download (fallback).** Only when no platform package was installed (optional
+   dependencies skipped, or a host with no platform package), the `postinstall` step
+   downloads the release archive from GitHub and verifies it against the release
+   checksum manifest. A failed fallback download does not fail `npm install`; running
+   `uncomment` then explains how to get the binary.
+
+| Platform | Package |
 | --- | --- |
-| Linux (glibc) | `x86_64`, `aarch64` |
-| macOS | `x86_64`, `aarch64` |
-| Windows | `x86_64` |
+| macOS (Apple silicon) | `@polylint/uncomment-darwin-arm64` |
+| macOS (Intel) | `@polylint/uncomment-darwin-x64` |
+| Linux arm64 (glibc) | `@polylint/uncomment-linux-arm64-gnu` |
+| Linux x64 (glibc) | `@polylint/uncomment-linux-x64-gnu` |
+| Windows x64 | `@polylint/uncomment-win32-x64` |
 
-Anything else — musl/Alpine Linux, 32-bit, other architectures — has no prebuilt
-archive; install with `cargo install uncomment` instead.
+Anything else (musl/Alpine Linux, 32-bit, other architectures) has no prebuilt binary at
+all; install with `cargo install uncomment` instead.
 
 ## Commands
 
@@ -114,8 +129,12 @@ uncomment --threads 8 entire_project/
 ## Documentation
 
 For detailed documentation, advanced options, and examples, visit:
-[https://github.com/Goldziher/uncomment](https://github.com/Goldziher/uncomment)
+[https://github.com/polylint/uncomment](https://github.com/polylint/uncomment)
+
+## polylint organization
+
+uncomment is part of [polylint](https://github.com/polylint), high-performance Rust linters and formatters built for agentic workflows. Sibling tools: [polylint](https://github.com/polylint/polylint) (one linter and formatter for every language; it can run uncomment as an engine), [skif](https://github.com/polylint/skif) (JS/TS dependency linter), [adrlint](https://github.com/polylint/adrlint) (MADR decision records). Install any of them from the Homebrew tap (`brew tap polylint/tap`) or the Scoop bucket.
 
 ## License
 
-MIT - see [LICENSE](https://github.com/Goldziher/uncomment/blob/main/LICENSE) for details.
+MIT - see [LICENSE](https://github.com/polylint/uncomment/blob/main/LICENSE) for details.

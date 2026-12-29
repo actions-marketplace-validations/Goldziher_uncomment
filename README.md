@@ -14,9 +14,9 @@ line — with parallel processing and a safe dry-run mode.
 AST-accurate&nbsp;·&nbsp;306 languages&nbsp;·&nbsp;zero false positives&nbsp;·&nbsp;tag-comment linting&nbsp;·&nbsp;changed-lines scoping&nbsp;·&nbsp;parallel&nbsp;·&nbsp;dry-run
 
 [![crates.io](https://img.shields.io/crates/v/uncomment?style=flat-square&color=2dd4bf)](https://crates.io/crates/uncomment)
-[![npm](https://img.shields.io/npm/v/uncomment-cli?style=flat-square&color=2dd4bf&label=npm)](https://www.npmjs.com/package/uncomment-cli)
+[![npm](https://img.shields.io/npm/v/@polylint/uncomment?style=flat-square&color=2dd4bf&label=npm)](https://www.npmjs.com/package/@polylint/uncomment)
 [![PyPI](https://img.shields.io/pypi/v/uncomment?style=flat-square&color=2dd4bf)](https://pypi.org/project/uncomment/)
-[![CI](https://img.shields.io/github/actions/workflow/status/Goldziher/uncomment/ci.yml?style=flat-square&label=CI)](https://github.com/Goldziher/uncomment/actions)
+[![CI](https://img.shields.io/github/actions/workflow/status/polylint/uncomment/ci.yml?style=flat-square&label=CI)](https://github.com/polylint/uncomment/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2dd4bf?style=flat-square)](./LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-2dd4bf?style=flat-square&logo=github-sponsors)](https://github.com/sponsors/Goldziher)
 
@@ -54,12 +54,18 @@ checks that a TODO or FIXME still points at a live issue key instead of quietly 
 
 ## Installation
 
-| Channel | Command |
-| ------- | ------- |
-| Homebrew (macOS/Linux) | `brew tap goldziher/tap && brew install uncomment` |
-| Cargo (Rust) | `cargo install uncomment` |
-| npm (Node.js) | `pnpm add -g uncomment-cli` |
-| pip (Python) | `pip install uncomment` |
+| Channel                | Command                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| Homebrew (macOS/Linux) | `brew install polylint/tap/uncomment`                                                           |
+| Scoop (Windows)        | `scoop bucket add polylint https://github.com/polylint/scoop-bucket && scoop install uncomment` |
+| Cargo (Rust)           | `cargo install uncomment`                                                                       |
+| npm (Node.js)          | `npm i -g @polylint/uncomment`                                                                  |
+| pip (Python)           | `pip install uncomment`                                                                         |
+
+The npm and pip packages install the prebuilt binary from a per-platform package (npm
+`optionalDependencies`, platform wheels on PyPI), so nothing is downloaded at install time on
+macOS, glibc Linux and Windows x64. Only when no platform package matches the host do they fall
+back to downloading the release archive from GitHub.
 
 Prefer prebuilt binaries? [`cargo binstall uncomment`](https://github.com/cargo-bins/cargo-binstall) downloads a
 release archive instead of compiling from source.
@@ -67,7 +73,7 @@ release archive instead of compiling from source.
 Run without installing:
 
 ```bash
-pnpm dlx uncomment-cli@latest .
+npx @polylint/uncomment .
 uvx uncomment .
 ```
 
@@ -77,12 +83,12 @@ Add `--dry-run` to preview changes before writing.
 <summary><b>Build from source</b></summary>
 
 ```bash
-git clone https://github.com/Goldziher/uncomment.git
+git clone https://github.com/polylint/uncomment.git
 cd uncomment
 cargo install --path .
 ```
 
-Requires Rust 1.70+. npm and pip packages download pre-built binaries automatically.
+Requires Rust 1.99+.
 
 </details>
 
@@ -167,6 +173,29 @@ cargo run --release --features bench-tools --bin profile -- /path/to/repo
 
 </details>
 
+<details>
+<summary><b>Using uncomment as a library</b></summary>
+
+The command-line front end (binary, argument parsing, directory walk and its `rayon` parallelism,
+and the `lint`, `scan`, `keep`, `check` and `init` subcommands) sits behind the default-on `cli`
+feature. Library consumers that only need the per-file `Processor` API opt out:
+
+```toml
+uncomment = { version = "3", default-features = false }
+```
+
+`Processor::plan_removals` and `Processor::inspect` parse the file themselves. A host that already holds a
+tree-sitter tree for the same content passes it in through `plan_removals_with` / `inspect_with`: the closure gets
+the grammar uncomment resolved from the path and uncomment's own parser (already set to that grammar), and returns
+the tree, either one it holds or `parser.parse(content, Some(&old_tree))` for an incremental reparse. Name the types
+through `uncomment::tree_sitter` so both sides use the same tree-sitter version.
+
+```rust
+let removals = processor.plan_removals_with(content, path, &config, |_language, _parser| Some(tree))?;
+```
+
+</details>
+
 ## Supported Languages
 
 uncomment ships with 55 built-in language configurations and can process any of the **306 languages**
@@ -206,16 +235,16 @@ Objective-C++ (`.mm`) is not included in built-in support.
 
 Markdown has no comment of its own — `<!-- … -->` is raw HTML to CommonMark, and the grammar reports
 it as the same `html_block` that carries a `<div align="center">` badge row. A block is treated as a
-comment only when it is *nothing but* one comment, so embedded HTML, a `<!DOCTYPE>`, an unterminated
+comment only when it is _nothing but_ one comment, so embedded HTML, a `<!DOCTYPE>`, an unterminated
 `<!--` (which runs to the end of the document) and `<!-- x --><div>kept</div>` are all left alone. A
 comment inside a paragraph or a table cell is inline content rather than an `html_block`, so it is
 out of reach; `.mdx` is not supported at all, because no grammar in the pack parses `{/* … */}`.
 
 In a Go template a comment is only a comment inside an action, so a bare `/* … */` is literal output
-text and `{{/* … */}}` is the only form. The grammar models the `{{` and `}}` as *siblings* of the
+text and `{{/* … */}}` is the only form. The grammar models the `{{` and `}}` as _siblings_ of the
 comment rather than as part of it, so the whole action is removed — deleting only the comment would
 leave `{{}}`, which Helm refuses to render. One spacing caveat: `{{ /* spaced */ }}` and `{{-/* x */-}}`
-produce no comment node at all and are left alone. A comment with code on *both* sides keeps the
+produce no comment node at all and are left alone. A comment with code on _both_ sides keeps the
 spaces around it (`hello {{/* x */}} world` → `hello  world`), because in a template that whitespace is
 rendered output. One that ends the line does not: `hello {{/* x */}}` leaves `hello`, since a trailing
 comment takes its separator with it like any other language's.
@@ -254,26 +283,26 @@ Inside a doc comment the marker is usually redundant, since doc comments are pre
 anyway unless `--remove-doc` is set. uncomment strips such a marker from the doc text and
 reports it (`stripped 2 redundant ~keep markers`), leaving the comment itself untouched.
 Two cases are left alone: a marker is kept when `--remove-doc` is set, because there it is
-the only thing protecting that doc comment, and prose *about* the marker is never rewritten
+the only thing protecting that doc comment, and prose _about_ the marker is never rewritten
 — a line containing backticks, or a commented-out code sample, is read as documentation
 rather than as a directive.
 
 <details>
 <summary><b>Linting &amp; formatter directives (always preserved)</b></summary>
 
-| Language | Directives |
-| -------- | ---------- |
-| Go | `//nolint`, `//golangci-lint`, `//staticcheck`, `//go:generate` |
-| Python | `# noqa`, `# type: ignore`, `# mypy:`, `# pyright:`, `# ruff:`, `# pylint:`, `# flake8:`, `# fmt: off/on`, `# black:`, `# isort:`, `# bandit:`, `# nosec`, `# pyre-ignore` |
-| JS/TS | `eslint-disable*`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `/// <reference`, `prettier-ignore`, `biome-ignore`, `deno-lint-ignore`, `v8/c8/istanbul ignore` |
-| Rust | `#[allow]`, `#[deny]`, `#[warn]`, `#[forbid]`, `#[cfg]`, `clippy::`, `#[rustfmt::skip]` |
-| Java | `@SuppressWarnings`, `@SuppressFBWarnings`, `//noinspection`, `// checkstyle:` |
-| C/C++ | `// NOLINT`, `// NOLINTNEXTLINE`, `#pragma`, `// clang-format off/on` |
-| Shell | `# shellcheck disable`, `# hadolint ignore` |
-| YAML | `# yamllint disable/enable` |
-| HCL/Terraform | `# tfsec:ignore`, `# checkov:skip`, `# trivy:ignore`, `# tflint-ignore` |
-| Ruby | `# rubocop:disable/enable`, `# reek:`, `# standard:disable/enable` |
-| Markdown | `<!-- markdownlint-* -->`, `<!-- prettier-ignore -->`, `<!-- vale off/on -->`, `<!-- START/END doctoc -->` |
+| Language      | Directives                                                                                                                                                                 |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Go            | `//nolint`, `//golangci-lint`, `//staticcheck`, `//go:generate`                                                                                                            |
+| Python        | `# noqa`, `# type: ignore`, `# mypy:`, `# pyright:`, `# ruff:`, `# pylint:`, `# flake8:`, `# fmt: off/on`, `# black:`, `# isort:`, `# bandit:`, `# nosec`, `# pyre-ignore` |
+| JS/TS         | `eslint-disable*`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `/// <reference`, `prettier-ignore`, `biome-ignore`, `deno-lint-ignore`, `v8/c8/istanbul ignore`       |
+| Rust          | `#[allow]`, `#[deny]`, `#[warn]`, `#[forbid]`, `#[cfg]`, `clippy::`, `#[rustfmt::skip]`                                                                                    |
+| Java          | `@SuppressWarnings`, `@SuppressFBWarnings`, `//noinspection`, `// checkstyle:`                                                                                             |
+| C/C++         | `// NOLINT`, `// NOLINTNEXTLINE`, `#pragma`, `// clang-format off/on`                                                                                                      |
+| Shell         | `# shellcheck disable`, `# hadolint ignore`                                                                                                                                |
+| YAML          | `# yamllint disable/enable`                                                                                                                                                |
+| HCL/Terraform | `# tfsec:ignore`, `# checkov:skip`, `# trivy:ignore`, `# tflint-ignore`                                                                                                    |
+| Ruby          | `# rubocop:disable/enable`, `# reek:`, `# standard:disable/enable`                                                                                                         |
+| Markdown      | `<!-- markdownlint-* -->`, `<!-- prettier-ignore -->`, `<!-- vale off/on -->`, `<!-- START/END doctoc -->`                                                                 |
 
 </details>
 
@@ -404,9 +433,9 @@ uncomment lint src/ --baseline .lint-baseline.json
 
 **Five rules:**
 
-1. `tag-not-canonical` — a tag not written the way `canonical_tag` is written. That covers two defects and the message says which: a different spelling, reported as *`FIXME` should be written as `TODO`*, and the canonical spelling in the wrong casing, reported as *`todo` is `TODO` written with the wrong casing*. `--fix` rewrites both.
+1. `tag-not-canonical` — a tag not written the way `canonical_tag` is written. That covers two defects and the message says which: a different spelling, reported as _`FIXME` should be written as `TODO`_, and the canonical spelling in the wrong casing, reported as _`todo` is `TODO` written with the wrong casing_. `--fix` rewrites both.
 2. `todo-missing-key` — no issue key at all: not in a group, not spelled out nearby
-3. `todo-key-not-upper-case` — a key was found but is not upper case, reported as *issue key `amvp-12` must be upper case*. `--fix` recases it in place.
+3. `todo-key-not-upper-case` — a key was found but is not upper case, reported as _issue key `amvp-12` must be upper case_. `--fix` recases it in place.
 4. `tag-form-not-canonical` — a key was found near the tag, but the tag is not written as `TAG(KEY):` around it: the key sits bare in the text (`TODO AMVP-12: x`, `TODO: AMVP-12 x`), in brackets (`TODO [AMVP-12] x`), or the tag itself is wrapped in its own `(...)`. `--fix` rewrites the whole form — the wrap, any bracket, and a key already in the leading text — into the single `TAG(KEY):` prefix, reusing the key that was already there rather than inserting a second one from `--todo-key`. A leftover from an earlier, careless rewrite, such as `(TODO(AMVP-1):):`, is reported and cleaned up the same way.
 5. `todo-self-reference` — the key must not be the issue the current branch is for (that issue closes when the branch merges, leaving the TODO pointing at a dead ticket)
 
@@ -437,7 +466,7 @@ Note what `enabled = true` alone commits you to: with the default `tags` and `ca
 
 On a large codebase, deciding which comments to keep is a batch process: scan once, filter the report, then mark what the filter selected.
 
-Two scans, because the two reports answer different questions. A grouped report is for *deciding* — one judgement per distinct wording instead of hundreds. `keep` cannot act on it: a grouped record's `id` is a group id derived from the normalized text, with no path and no occurrence index, so it resolves to no single comment and the run fails with every id unresolved (`--skip-missing` downgrades that to a warning). Feed `keep --from` the ungrouped report.
+Two scans, because the two reports answer different questions. A grouped report is for _deciding_ — one judgement per distinct wording instead of hundreds. `keep` cannot act on it: a grouped record's `id` is a group id derived from the normalized text, with no path and no occurrence index, so it resolves to no single comment and the run fails with every id unresolved (`--skip-missing` downgrades that to a warning). Feed `keep --from` the ungrouped report.
 
 ```bash
 # 1. Read the decision surface: one record per distinct comment, by frequency
@@ -483,10 +512,10 @@ CLI flags are one-directional: `--remove-doc` sets `remove_docs = true` but an u
 
 Every table rejects unknown keys, and a project config that does not parse stops the run instead of degrading to built-in defaults — so a typo such as `enable` for `enabled` in `[lint]` fails every subcommand, not just `lint`.
 
-A JSON Schema for the file is published at [`schema/uncomment.schema.json`](https://github.com/Goldziher/uncomment/blob/main/schema/uncomment.schema.json). `uncomment init` writes a `#:schema` directive at the top of every config it generates, which is what [Taplo](https://taplo.tamasfe.dev/) and the editors built on it read to complete and validate the file as you type. Add the same line to a hand-written config:
+A JSON Schema for the file is published at [`schema/uncomment.schema.json`](https://github.com/polylint/uncomment/blob/main/schema/uncomment.schema.json). `uncomment init` writes a `#:schema` directive at the top of every config it generates, which is what [Taplo](https://taplo.tamasfe.dev/) and the editors built on it read to complete and validate the file as you type. Add the same line to a hand-written config:
 
 ```toml
-#:schema https://raw.githubusercontent.com/Goldziher/uncomment/main/schema/uncomment.schema.json
+#:schema https://raw.githubusercontent.com/polylint/uncomment/main/schema/uncomment.schema.json
 
 [global]
 remove_todos = true
@@ -508,7 +537,7 @@ respect_gitignore = true
 name = "Python"
 extensions = ["py", "pyw", "pyi"]
 comment_nodes = ["comment"]
-doc_comment_nodes = ["string"]
+doc_comment_nodes = ["docstring"]
 preserve_patterns = ["noqa", "type:", "pragma:", "pylint:"]
 
 [patterns."tests/**/*.py"]
@@ -578,7 +607,7 @@ what to keep, and an **output generator** emits clean code.
 
 ```yaml
 repos:
-  - repo: https://github.com/Goldziher/uncomment
+  - repo: https://github.com/polylint/uncomment
     rev: v3.5.0
     hooks:
       - id: uncomment
@@ -622,14 +651,14 @@ and caches a matching release binary and turns violations into inline PR annotat
 
 ## GitHub Action
 
-`Goldziher/uncomment` ships a composite action that installs a release binary — cached, checksum-verified,
+`polylint/uncomment` ships a composite action that installs a release binary — cached, checksum-verified,
 no compilation — and runs it, with violations reported as inline PR annotations via a
 [problem matcher](https://docs.github.com/en/actions/using-workflows/adding-scripts#adding-a-problem-matcher).
 The binary is self-contained (every tree-sitter grammar is compiled in statically), so nothing about
 it touches the network beyond the one release download.
 
 ```yaml
-- uses: Goldziher/uncomment@v3
+- uses: polylint/uncomment@v3
   with:
     args: "lint ." # or "--check .", or plain removal args
 ```
@@ -645,7 +674,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Goldziher/uncomment@v3
+      - uses: polylint/uncomment@v3
         with:
           args: "lint ."
 ```
@@ -664,7 +693,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: Goldziher/uncomment@v3
+      - uses: polylint/uncomment@v3
         with:
           args: "lint ."
           changed-lines: "true"
@@ -677,7 +706,7 @@ lint.
 **Install only, and run uncomment yourself:**
 
 ```yaml
-- uses: Goldziher/uncomment@v3
+- uses: polylint/uncomment@v3
   id: uncomment
   with:
     install-only: "true"
@@ -686,17 +715,17 @@ lint.
 
 **Inputs** (all optional):
 
-| Input | Default | Description |
-| --- | --- | --- |
-| `version` | resolved from the tag the action is pinned to (`@v3` resolves the newest 3.x release), else `latest` | uncomment version to install, with or without a leading `v` |
-| `args` | `lint .` | Arguments passed to `uncomment`, as one space-separated string |
-| `working-directory` | `.` | Directory to run uncomment in |
-| `install-only` | `false` | Install and put uncomment on `PATH`, but don't run it |
-| `changed-only` | `false` | Append `--changed-only` |
-| `changed-lines` | `false` | Append `--changed-lines` (implies `changed-only`) |
-| `staged` | `false` | Append `--staged` |
-| `base` | PR base SHA on `pull_request`, else uncomment's own default | Base ref/SHA for `--changed-only`/`--changed-lines` |
-| `token` | `${{ github.token }}` | Token used to resolve `latest` and download the release asset |
+| Input               | Default                                                                                              | Description                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `version`           | resolved from the tag the action is pinned to (`@v3` resolves the newest 3.x release), else `latest` | uncomment version to install, with or without a leading `v`    |
+| `args`              | `lint .`                                                                                             | Arguments passed to `uncomment`, as one space-separated string |
+| `working-directory` | `.`                                                                                                  | Directory to run uncomment in                                  |
+| `install-only`      | `false`                                                                                              | Install and put uncomment on `PATH`, but don't run it          |
+| `changed-only`      | `false`                                                                                              | Append `--changed-only`                                        |
+| `changed-lines`     | `false`                                                                                              | Append `--changed-lines` (implies `changed-only`)              |
+| `staged`            | `false`                                                                                              | Append `--staged`                                              |
+| `base`              | PR base SHA on `pull_request`, else uncomment's own default                                          | Base ref/SHA for `--changed-only`/`--changed-lines`            |
+| `token`             | `${{ github.token }}`                                                                                | Token used to resolve `latest` and download the release asset  |
 
 **Outputs:** `version` (the version installed) and `path` (absolute path to the binary).
 
@@ -713,11 +742,11 @@ AST parsing costs a little more than regex, but the tool is fast and scales well
 
 | Threads | Files/second | Speedup |
 | ------- | ------------ | ------- |
-| 1 | 1,500 | 1.0× |
-| 4 | 3,900 | 2.6× |
-| 8 | 5,100 | 3.4× |
+| 1       | 1,500        | 1.0×    |
+| 4       | 3,900        | 2.6×    |
+| 8       | 5,100        | 3.4×    |
 
-*Benchmarked on a large enterprise codebase of ~5,000 mixed-language files.* Measure your own with
+_Benchmarked on a large enterprise codebase of ~5,000 mixed-language files._ Measure your own with
 the built-in `benchmark` and `profile` tools (see [optional benchmarking tools](#usage)).
 
 ## Coding-agent plugins
@@ -729,14 +758,14 @@ Install the Uncomment CLI separately; these plugins provide no MCP server.
 For Claude Code, add this repository as a marketplace and install its plugin:
 
 ```bash
-claude plugin marketplace add Goldziher/uncomment
+claude plugin marketplace add polylint/uncomment
 claude plugin install uncomment@uncomment
 ```
 
 For Codex:
 
 ```bash
-codex plugin marketplace add Goldziher/uncomment
+codex plugin marketplace add polylint/uncomment
 codex plugin add uncomment@uncomment
 ```
 
@@ -764,6 +793,10 @@ procedures.
 Issues and pull requests are welcome. If uncomment is useful to you, consider
 [sponsoring development](https://github.com/sponsors/Goldziher) — it helps keep the project
 maintained for the community.
+
+## polylint organization
+
+uncomment is part of [polylint](https://github.com/polylint), high-performance Rust linters and formatters built for agentic workflows. Sibling tools: [polylint](https://github.com/polylint/polylint) (one linter and formatter for every language; it can run uncomment as an engine), [skif](https://github.com/polylint/skif) (JS/TS dependency linter), [adrlint](https://github.com/polylint/adrlint) (MADR decision records). Install any of them from the Homebrew tap (`brew tap polylint/tap`) or the Scoop bucket.
 
 ## License
 

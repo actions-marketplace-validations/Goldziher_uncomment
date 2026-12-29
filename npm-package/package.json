@@ -1,10 +1,11 @@
 {
-  "name": "uncomment-cli",
-  "version": "3.10.3",
-  "description": "A fast Rust-based CLI tool for removing comments from source code",
+  "name": "@polylint/uncomment",
+  "version": "3.12.3",
+  "description": "Fast, AST-accurate comment removal and tag-comment linting for 300+ languages, built on tree-sitter",
   "bin": {
     "uncomment": "bin/uncomment"
   },
+  "main": "index.js",
   "scripts": {
     "postinstall": "node install.js"
   },
@@ -23,22 +24,35 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Goldziher/uncomment.git"
+    "url": "https://github.com/polylint/uncomment.git"
   },
-  "homepage": "https://github.com/Goldziher/uncomment#readme",
+  "homepage": "https://github.com/polylint/uncomment#readme",
   "bugs": {
-    "url": "https://github.com/Goldziher/uncomment/issues"
+    "url": "https://github.com/polylint/uncomment/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "dependencies": {
     "adm-zip": "^0.6.1",
-    "tar": "^7.5.22"
+    "tar": "^8.0.2"
+  },
+  "optionalDependencies": {
+    "@polylint/uncomment-darwin-arm64": "3.12.3",
+    "@polylint/uncomment-darwin-x64": "3.12.3",
+    "@polylint/uncomment-linux-arm64-gnu": "3.12.3",
+    "@polylint/uncomment-linux-x64-gnu": "3.12.3",
+    "@polylint/uncomment-win32-x64": "3.12.3"
   },
   "files": [
+    "README.md",
+    "index.js",
     "install.js",
     "bin/uncomment"
   ],
   "engines": {
     "node": ">=22"
   },
-  "packageManager": "pnpm@12.11.2"
+  "packageManager": "pnpm@12.16.1"
 }

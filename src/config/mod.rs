@@ -7,11 +7,13 @@
 mod exclude;
 mod file;
 mod manager;
+#[cfg(feature = "cli")]
 mod templates;
 
 pub use exclude::ExcludeSet;
 pub use file::{Config, GlobalConfig, LanguageConfig, PatternConfig, ResolvedConfig};
 pub use manager::ConfigManager;
+#[cfg(feature = "cli")]
 pub use templates::DetectionInfo;
 
 use std::sync::Once;
@@ -22,7 +24,7 @@ pub const CONFIG_FILE_NAME: &str = ".uncomment.toml";
 /// The published JSON Schema for a config file. `uncomment init` writes it as a `#:schema` directive
 /// at the top of every generated config, so an editor that reads the directive — Taplo, and the
 /// TOML extension built on it — validates and completes `.uncomment.toml` as it is written.
-pub const SCHEMA_URL: &str = "https://raw.githubusercontent.com/Goldziher/uncomment/main/schema/uncomment.schema.json";
+pub const SCHEMA_URL: &str = "https://raw.githubusercontent.com/polylint/uncomment/main/schema/uncomment.schema.json";
 
 /// Every name discovery accepts, highest precedence first. The two after [`CONFIG_FILE_NAME`] are
 /// deprecated: they are still read, so no existing config stops being honoured, and reading one

@@ -45,6 +45,14 @@ pip-package/uncomment/__pycache__/
 npm-package/bin/uncomment-bin
 npm-package/bin/uncomment.exe
 
+# Staged into the npm platform packages by npm-package/stage-binaries.sh at publish time.
+npm-package/platforms/*/bin/
+npm-package/platforms/*/LICENSE
+
+# Built by pip-package/build_wheels.py.
+pip-package/dist/
+pip-package/build/
+
 # Documentation
 doc/
 
@@ -72,13 +80,15 @@ GEMINI.md
 
 # BEGIN ai-rulez (DO NOT EDIT - managed by ai-rulez)
 .agents/skills/
+.ai-rulez/.config.local.*
 .ai-rulez/.generated-manifest.local.json
+.ai-rulez/config.local.*
 .ai-rulez/local/
 .opencode/agents/
 .opencode/commands/
 .pi/agents/
 .pi/prompts/
-opencode.json
+/opencode.json
 # END ai-rulez
 
 poly.local.toml

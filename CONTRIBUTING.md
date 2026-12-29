@@ -6,16 +6,16 @@ Thanks for helping improve `uncomment`! This guide keeps the local workflow and 
 
 ### Prerequisites
 
-- Rust 1.90+ with `cargo`
+- Rust 1.99+ with `cargo`
 - Python 3.11+ for governance hooks and plugin checks
-- Poly and ai-rulez 5.3.0 for governance generation
+- Poly, and Node for ai-rulez, which tasks run at its latest release
 - Node.js 24+ (for optional tooling and npm wrapper verification)
 - Tree-sitter grammars are provided by [tree-sitter-language-pack](https://github.com/kreuzberg-dev/tree-sitter-language-pack); no extra setup is required
 
 ### Bootstrap
 
 ```bash
-git clone https://github.com/Goldziher/uncomment.git
+git clone https://github.com/polylint/uncomment.git
 cd uncomment
 cargo check
 cargo test
@@ -31,7 +31,7 @@ cargo test --all-features
 
 ## Pre-commit hooks
 
-Install the git hooks with `task setup` (or `poly hooks install` directly). On
+Install the toolchain and git hooks with `mise run setup` (or `poly hooks install` directly). On
 every commit, poly runs lint, format, and file-safety checks plus `cargo clippy`;
 the commit-msg hook validates the message. Run all hooks manually with
 `poly hooks run pre-commit --all-files`.
@@ -44,10 +44,11 @@ the commit-msg hook validates the message. Run all hooks manually with
 
 1. Update versions:
    - `Cargo.toml`
-   - `npm-package/package.json`
+   - `npm-package/package.json` (its `version` and every `optionalDependencies` pin)
+   - `npm-package/platforms/*/package.json`
    - `pip-package/pyproject.toml`
    - `pip-package/uncomment/__init__.py`
-2. Run `task plugin:generate` to synchronize the plugin version and public skills.
+2. Run `mise run plugin:generate` to synchronize the plugin version and public skills.
 3. Regenerate `Cargo.lock` if needed (`cargo update`).
 4. Commit the changes with a descriptive message.
 
@@ -63,14 +64,18 @@ Release candidates use `vX.Y.Z-rc.1` for Git/npm and `X.Y.Zrc1` for PyPI.
 ### Publishing
 
 - **Cargo**: `cargo publish`
-- **npm**: `cd npm-package && pnpm publish` (use `--tag beta` for RCs)
-- **PyPI**:
+- **npm** and **PyPI** publish from `.github/workflows/publish.yaml` only, from the finalized
+  release archives (npm: every platform package, then the umbrella; PyPI: five platform wheels and
+  the `py3-none-any` fallback wheel). To exercise the packaging locally:
 
   ```bash
-  cd pip-package
-  python -m build
-  twine upload dist/*          # use --repository testpypi for RCs
+  ./npm-package/stage-binaries.sh --artifacts <dir-with-release-archives-and-checksums>
+  python pip-package/build_wheels.py --artifacts <same-dir> --out pip-package/dist
   ```
+
+- A new npm platform package must exist before its trusted publisher can be configured. Pack the
+  first version from an existing release with `scripts/npm-stage-from-release.sh <version> <outdir>`
+  and publish each tarball by hand (`npm publish <tarball> --access public`).
 
 ### GitHub Release Workflow
 
@@ -78,19 +83,20 @@ Pushing the tag triggers `.github/workflows/publish.yaml`, which builds signed b
 
 ### After Publishing
 
-- Verify installs: `cargo install uncomment`, `pnpm view uncomment-cli`, `pip index versions uncomment`
+- Verify installs: `cargo install uncomment`, `npm view @polylint/uncomment`, `pip index versions uncomment`
 - Announce the release and update any downstream docs if needed
 
 ## AI governance and public plugins
 
 Edit `.ai-rulez/` for repository instructions and `plugin/.ai-rulez/` for public
-skills. Both use OKF content and native schema version `5.0`; the CLI is 5.3.0.
-The plugin has no MCP server and requires a separately installed Uncomment CLI.
+skills. Both use OKF content and native schema version `5.0`; tasks and CI run
+the latest ai-rulez release. The plugin has no MCP server and requires a
+separately installed Uncomment CLI.
 
-Run `task ai:hooks` to initialize system-channel hook preferences only when no
-local preferences file exists, refresh the pinned hook catalog, and install hooks.
-Run `task plugin:generate` after editing skills or bumping the CLI version, then
-`task ai:validate`. Generated runtime bundles and the portable `skills/` export
+Run `mise run ai:hooks` to refresh the pinned hook catalog, add the npm and system
+hook channels to `poly.local.toml` when it allows neither, and install hooks.
+Run `mise run plugin:generate` after editing skills or bumping the CLI version, then
+`mise run ai:validate`. Generated runtime bundles and the portable `skills/` export
 must remain byte-for-byte current. Public skills are copied only from native
 Agent Skills output; ownership checks preserve unowned files and reject symlinks.
 
@@ -103,22 +109,31 @@ versions follow `[package].version` in `Cargo.toml`; release tags must agree.
 
 ## Plugin registry publishing prerequisites
 
-The generated packages are `@goldziher/opencode-uncomment` for OpenCode and Pi,
+The generated packages are `@polylint/opencode-uncomment` for OpenCode and Pi,
 and `uncomment-hermes-plugin` for Hermes. Their public registry endpoints currently
 return 404; these are planned publishing identities, not available registry installs.
-Use the Git/local plugin paths until their first successful publication. The existing
-`uncomment-cli` npm and `uncomment` PyPI wrappers are separate packages, and their
+Use the Git/local plugin paths until their first successful publication. The
+`@polylint/uncomment` npm and `uncomment` PyPI wrappers are separate packages, and their
 publisher permissions do not establish ownership of the new plugin names.
+
+The npm packages moved to the `@polylint` scope with the repository's move to the
+polylint organization: `uncomment-cli` became `@polylint/uncomment` (the installed
+command is still `uncomment`) and `@goldziher/opencode-uncomment` became
+`@polylint/opencode-uncomment`. A maintainer publishes the first version of each scoped
+name once by hand, then configures the trusted publisher below and deprecates the old
+name with a pointer to the new one (`npm deprecate uncomment-cli "Moved to @polylint/uncomment"`).
+The `uncomment` crate and PyPI project keep their names; their trusted publishers must
+name owner `polylint`.
 
 Before the next patch release, an authorized maintainer must confirm control of the
 npm scope/package and the PyPI project name. npm configures trusted publishers from
 an existing package's settings; bootstrap an absent package through a separately
 approved maintainer publication. Then configure npm's GitHub trusted publisher for
-owner `Goldziher`, repository `uncomment`, workflow `publish.yaml`, with no environment
+owner `polylint`, repository `uncomment`, workflow `publish.yaml`, with no environment
 claim (the npm job declares none), and allow direct publishing. See the
 [npm trusted publisher instructions](https://docs.npmjs.com/trusted-publishers/).
 
-For PyPI, configure `uncomment-hermes-plugin` with owner `Goldziher`, repository
+For PyPI, configure `uncomment-hermes-plugin` with owner `polylint`, repository
 `uncomment`, workflow `publish.yaml`, environment `pypi`. An absent project can use a
 [pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/).
 Account ownership and these external publisher settings have not been verified by

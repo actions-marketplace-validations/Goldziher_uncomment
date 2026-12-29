@@ -4,13 +4,13 @@ name: uncomment
 license: MIT
 metadata:
     author: Goldziher
-    repository: https://github.com/Goldziher/uncomment
+    repository: https://github.com/polylint/uncomment
 ---
 
 <!--
 AI-RULEZ :: GENERATED FILE — DO NOT EDIT
-Content-Hash: blake3:0c7de78d48b93b3fbba0488c23059fea8b4e0ff49f7c1de07c8c7bbf8a3c24fa
-Source-Hash: blake3:0935b1c74300d0f985a89bd38c3cfd9146d3b7832a514aca4b1d1a2f0db775ed
+Content-Hash: blake3:f3c7edef56b4624f1b92cfcf67c87d1518bbc80edb4e1b3cd4a5781ae797f0f1
+Source-Hash: blake3:73afafd11d68c26aee103eb491e33d94c56b212ce04a068725d560b2125daeba
 Schema-Version: v1
 -->
 
@@ -22,7 +22,7 @@ CLI separately; this plugin provides instructions and has no MCP server.
 
 ```bash
 cargo install uncomment --version '^3.10'
-# Binary wrappers are available as uncomment-cli on npm and uncomment on PyPI.
+# Binary wrappers are available as @polylint/uncomment on npm and uncomment on PyPI.
 uncomment --version
 ```
 

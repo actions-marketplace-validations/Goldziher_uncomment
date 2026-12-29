@@ -70,20 +70,18 @@ jobs:
       pypi_exists: ${{ steps.published.outputs.pypi_exists }}
       release_assets_exist: ${{ steps.release_assets.outputs.release_assets_exist }}
     steps:
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: "12.11.2"
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - name: Setup Node.js and pnpm
+        uses: xberg-io/actions/setup-mise@v1
         with:
-          node-version: "24"
+          # A dispatched tag can predate mise.toml; restore the config from the workflow's commit. ~keep
+          config-ref: ${{ github.sha }}
+          tools: node pnpm
 
       - name: Extract version from tag
         id: version
@@ -133,6 +131,17 @@ jobs:
             exit 1
           fi
 
+          # The npm platform packages and the umbrella's exact optionalDependencies pins.
+          for manifest in npm-package/platforms/*/package.json; do
+            name="$(jq -r '.name' "$manifest")"
+            platform_version="$(jq -r '.version' "$manifest")"
+            pinned="$(jq -r --arg name "$name" '.optionalDependencies[$name] // empty' npm-package/package.json)"
+            if [ "$platform_version" != "$target_version" ] || [ "$pinned" != "$target_version" ]; then
+              echo "::error::$manifest is $platform_version and pinned as '$pinned'; expected $target_version"
+              exit 1
+            fi
+          done
+
           init_version="$(grep -E '^__version__ = "' pip-package/uncomment/__init__.py | cut -d'"' -f2)"
           if [ "$init_version" != "$target_python_version" ]; then
             echo "::error::pip-package/uncomment/__init__.py version mismatch: expected $target_python_version, got $init_version"
@@ -153,7 +162,7 @@ jobs:
           fi
 
           npm_exists=false
-          if pnpm view "uncomment-cli@${version}" version >/dev/null 2>&1; then
+          if pnpm view "@polylint/uncomment@${version}" version >/dev/null 2>&1; then
             npm_exists=true
           fi
 
@@ -235,9 +244,9 @@ jobs:
       matrix:
         include:
           - triple: aarch64-apple-darwin
-            os: macos-latest
+            os: macos-26
           - triple: x86_64-apple-darwin
-            os: macos-15-intel
+            os: macos-26-intel
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -247,8 +256,9 @@ jobs:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@v1
         with:
+          toolchain: stable
           targets: ${{ matrix.triple }}
 
       - name: Setup cache
@@ -291,8 +301,9 @@ jobs:
           sudo apt-get install -y gcc-mingw-w64-x86-64 zip
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@v1
         with:
+          toolchain: stable
           targets: x86_64-pc-windows-gnu
 
       - name: Setup cache
@@ -436,17 +447,14 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ needs.meta.outputs.tag }}
-      - uses: xberg-io/actions/setup-ai-rulez@98adf87f1ed4c62a57ff56f9010d62faf42d4db6
-        with:
-          ai-rulez-version: "5.3.0"
-          source-revision: "bdabc8a6e9211de60ca1e4ad76225ac92fcf218f"
+      - uses: xberg-io/actions/setup-ai-rulez@v1
       - name: Verify release version and public skills
         env:
           RELEASE_VERSION: ${{ needs.meta.outputs.version }}
         run: |
           python3 scripts/sync_plugin_version.py --expect "$RELEASE_VERSION"
           python3 scripts/sync_public_skills.py --check
-      - uses: xberg-io/actions/package-ai-rulez-plugin@66e9a172c28ae7e57496fe92de1ab74f2a604194
+      - uses: xberg-io/actions/package-ai-rulez-plugin@v1
         with:
           tag: ${{ needs.meta.outputs.tag }}
           cursor-marketplace: "true"
@@ -506,7 +514,7 @@ jobs:
   float_major_tag:
     name: Float the major tag
     needs: [meta, finalize_release]
-    # Consumers can use `uses: Goldziher/uncomment@v3`; point that tag at every stable release.
+    # Consumers can use `uses: polylint/uncomment@v3`; point that tag at every stable release.
     # Pre-releases keep their own version tag only, so `v3` never resolves to an rc.
     if: >-
       !inputs.plugins-only && (always() && needs.meta.result == 'success' && needs.finalize_release.result == 'success' && !contains(needs.meta.outputs.version, '-rc') && !contains(needs.meta.outputs.version, '-beta') && !contains(needs.meta.outputs.version, '-alpha'))
@@ -543,7 +551,7 @@ jobs:
     # fetch the archives from their public download URLs (draft assets 404 for anon requests).
     if: >-
       !inputs.plugins-only && (needs.meta.outputs.release_assets_exist != 'true' && needs.finalize_release.result == 'success')
-    uses: xberg-io/actions/.github/workflows/reusable-binstall-verify.yml@v1.24.1
+    uses: xberg-io/actions/.github/workflows/reusable-binstall-verify.yml@v1
     with:
       package-name: uncomment
       binary-name: uncomment
@@ -554,7 +562,7 @@ jobs:
       targets: |
         [
           {"os": "ubuntu-latest", "target": "x86_64-unknown-linux-gnu"},
-          {"os": "macos-latest", "target": "aarch64-apple-darwin"},
+          {"os": "macos-26", "target": "aarch64-apple-darwin"},
           {"os": "windows-latest", "target": "x86_64-pc-windows-gnu"}
         ]
       smoke-command: |
@@ -579,7 +587,9 @@ jobs:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
 
       - name: Authenticate to crates.io
         uses: rust-lang/crates-io-auth-action@v1
@@ -608,37 +618,94 @@ jobs:
     if: >-
       !inputs.plugins-only && (always() && needs.meta.outputs.npm_exists != 'true' && needs.finalize_release.result == 'success')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # npm trusted publishing exchanges this OIDC token for a publish credential;
+      # no NODE_AUTH_TOKEN is used.
+      id-token: write
     steps:
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: "12.11.2"
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - name: Setup Node.js and pnpm
+        uses: xberg-io/actions/setup-mise@v1
         with:
-          node-version: "24"
-          registry-url: "https://registry.npmjs.org"
+          # A dispatched tag can predate mise.toml; restore the config from the workflow's commit. ~keep
+          config-ref: ${{ github.sha }}
+          tools: node pnpm
 
-      - name: Publish to npm
+      - name: Download the published release archives
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Fetch what is attached to the release rather than rebuilding, so the
+          # binaries in the platform packages are byte-identical to the archives
+          # the release checksums describe.
+          gh release download "${{ needs.meta.outputs.tag }}" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'uncomment-*-apple-darwin.tar.gz' --pattern 'uncomment-*-linux-gnu.tar.gz' \
+            --pattern 'uncomment-*-windows-gnu.zip' --pattern 'uncomment_*_checksums.txt' \
+            --dir artifacts --clobber
+          ls -l artifacts
+
+      - name: Verify and stage the release binaries into the platform packages
+        # Checks every archive against uncomment_<version>_checksums.txt before unpacking.
+        run: ./npm-package/stage-binaries.sh --artifacts artifacts
+
+      - name: Publish the platform packages, then the umbrella package
         env:
           NODE_AUTH_TOKEN: ""
+          VERSION: ${{ needs.meta.outputs.version }}
         run: |
+          set -euo pipefail
           unset NODE_AUTH_TOKEN
-          cd npm-package
-          version="${{ needs.meta.outputs.version }}"
-          if [[ "$version" == *"-rc."* ]]; then
+          if [[ "$VERSION" == *"-rc."* ]]; then
             npm_tag="beta"
           else
             npm_tag="latest"
           fi
 
-          pnpm publish --provenance --access public --tag "$npm_tag" --no-git-checks
+          publish_one() {
+            local dir="$1" name published status err
+            name="$(jq -r '.name' "$dir/package.json")"
+            [ "$(jq -r '.version' "$dir/package.json")" = "$VERSION" ] || {
+              echo "::error::$dir/package.json is not version $VERSION"
+              exit 1
+            }
+            # Skip a version a previous run already published; any lookup failure
+            # other than "package not found" stops the job.
+            err="$(mktemp)"
+            status=0
+            published="$(npm view "${name}@${VERSION}" version 2>"$err")" || status=$?
+            if [ "$status" -eq 0 ] && [ "$published" = "$VERSION" ]; then
+              echo "· ${name}@${VERSION} is already published; skipping"
+              return 0
+            fi
+            if [ "$status" -ne 0 ] && ! grep -q E404 "$err"; then
+              cat "$err" >&2
+              echo "::error::could not check whether ${name}@${VERSION} is published"
+              exit 1
+            fi
+            echo "→ publishing ${name}@${VERSION} (--tag ${npm_tag})"
+            pnpm publish "$dir" --provenance --access public --tag "$npm_tag" --no-git-checks
+          }
+
+          # Platform packages first: with `set -e` a failed one aborts the step
+          # before the umbrella is published, so `latest` never points at an
+          # umbrella whose pinned platform packages do not exist.
+          platforms=(npm-package/platforms/*/)
+          expected="$(jq -er '.optionalDependencies | length | select(. > 0)' npm-package/package.json)"
+          [ "${#platforms[@]}" -eq "$expected" ] || {
+            echo "::error::${#platforms[@]} platform packages, but the umbrella pins $expected"
+            exit 1
+          }
+          for dir in "${platforms[@]}"; do
+            publish_one "${dir%/}"
+          done
+          publish_one npm-package
 
   publish_pypi:
     name: Publish PyPI
@@ -646,7 +713,11 @@ jobs:
     if: >-
       !inputs.plugins-only && (always() && needs.meta.outputs.pypi_exists != 'true' && needs.finalize_release.result == 'success')
     runs-on: ubuntu-latest
+    # PyPI's trusted publisher for this project names this environment.
     environment: pypi
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -655,63 +726,306 @@ jobs:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
 
       - name: Setup Python
-        uses: actions/setup-python@v7
+        uses: xberg-io/actions/setup-mise@v1
         with:
-          python-version: "3.14"
+          # A dispatched tag can predate mise.toml; restore the config from the workflow's commit. ~keep
+          config-ref: ${{ github.sha }}
+          tools: python
 
-      - name: Build Python package
+      - name: Download the published release archives
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install build
-          cd pip-package
-          python -m build
+          set -euo pipefail
+          gh release download "${{ needs.meta.outputs.tag }}" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'uncomment-*-apple-darwin.tar.gz' --pattern 'uncomment-*-linux-gnu.tar.gz' \
+            --pattern 'uncomment-*-windows-gnu.zip' --pattern 'uncomment_*_checksums.txt' \
+            --dir artifacts --clobber
+          ls -l artifacts
+
+      - name: Build the platform wheels and the download-fallback wheel
+        # build_wheels.py checks every archive against the release checksums before unpacking.
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip build hatchling
+          python pip-package/build_wheels.py --artifacts artifacts --out pip-package/dist
+          # Five platform wheels plus the py3-none-any fallback; no sdist.
+          count="$(find pip-package/dist -maxdepth 1 -name '*.whl' | wc -l)"
+          [ "$count" -eq 6 ] || {
+            echo "::error::expected 6 wheels, built $count"
+            exit 1
+          }
+          if find pip-package/dist -maxdepth 1 -name '*.tar.gz' | grep -q .; then
+            echo "::error::pip-package/dist must not contain an sdist"
+            exit 1
+          fi
+          ls -l pip-package/dist
 
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        # Trusted publishing (OIDC). skip-existing lets a re-run finish a partially
+        # uploaded release.
+        uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           packages-dir: pip-package/dist
           skip-existing: true
 
-  publish_homebrew:
+  publish-homebrew-formula:
     name: Update Homebrew formula
     needs: [meta, finalize_release]
     if: >-
-      !inputs.plugins-only && (always() && needs.finalize_release.result == 'success' && !contains(needs.meta.outputs.version, '-rc') && !contains(needs.meta.outputs.version, '-beta') && !contains(needs.meta.outputs.version, '-alpha'))
+      !inputs.plugins-only && (always() && needs.meta.result == 'success' && needs.finalize_release.result == 'success' && !contains(needs.meta.outputs.version, '-rc') && !contains(needs.meta.outputs.version, '-beta') && !contains(needs.meta.outputs.version, '-alpha'))
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/create-github-app-token@v3
+        id: tap-token
         with:
-          fetch-depth: 0
-          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || '' }}
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          owner: polylint
+          repositories: homebrew-tap
 
-      - name: Generate formula and push to tap
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: actions/checkout@v7
+        with:
+          repository: polylint/homebrew-tap
+          token: ${{ steps.tap-token.outputs.token }}
+          path: homebrew-tap
+          persist-credentials: true
+
+      - uses: xberg-io/actions/publish-homebrew-source-formulas@v1
+        with:
+          tap-dir: ${{ github.workspace }}/homebrew-tap
+          config-file: scripts/publish/homebrew.json
+          tag: ${{ needs.meta.outputs.tag }}
+          version: ${{ needs.meta.outputs.version }}
+          github-repo: ${{ github.repository }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Commit and push to tap
+        working-directory: homebrew-tap
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOMEBREW_TOKEN: ${{ secrets.HOMEBREW_TOKEN }}
+          VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          set -euo pipefail
-          if [ -z "${HOMEBREW_TOKEN:-}" ]; then
-            echo "HOMEBREW_TOKEN not set — skipping the Homebrew formula update."
+          git config user.name "polylint-release-helper[bot]"
+          git config user.email "357288453+polylint-release-helper[bot]@users.noreply.github.com"
+          if git diff --quiet Formula/; then
+            echo "No formula changes; skipping commit."
             exit 0
           fi
-          tag="${{ needs.meta.outputs.tag }}"
-          version="${{ needs.meta.outputs.version }}"
-          gh release download "$tag" -p "uncomment_${version}_checksums.txt" -O checksums.txt
-          ./scripts/update-homebrew-formula.sh "$version" checksums.txt > uncomment.rb
-
-          git clone --depth 1 "https://x-access-token:${HOMEBREW_TOKEN}@github.com/Goldziher/homebrew-tap.git" tap
-          cp uncomment.rb tap/Formula/uncomment.rb
-          cd tap
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Formula/uncomment.rb
-          if git diff --cached --quiet; then
-            echo "Formula already up to date."
-          else
-            git commit -m "uncomment ${version}"
-            git push
+          git commit -m "uncomment ${VERSION}"
+          # Every polylint release pipeline pushes to this one shared tap, so a concurrent release
+          # can land between our checkout and our push and reject it as non-fast-forward. Each repo
+          # touches only its own files, so rebasing onto the new tip and retrying is safe. ~keep
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD; then
+              exit 0
+            fi
+            echo "push rejected (attempt $attempt); rebasing onto the current tap tip"
+            git fetch origin main
+            if ! git rebase origin/main; then
+              git rebase --abort || true
+              echo "::error::tap rebase hit a real conflict; refusing to force the push"
+              exit 1
+            fi
+            sleep $((attempt * 3))
+          done
+          echo "::error::could not push to the tap after 5 attempts"
+          exit 1
+
+  # The Windows counterpart of publish-homebrew-formula. Re-running a release is a no-op: the
+  # render step rewrites the manifest in place and the commit is guarded by `git diff --quiet`. ~keep
+  publish-scoop-manifest:
+    name: Update Scoop manifest
+    needs: [meta, finalize_release]
+    if: >-
+      !inputs.plugins-only && (always() && needs.meta.result == 'success' && needs.finalize_release.result == 'success' && !contains(needs.meta.outputs.version, '-rc') && !contains(needs.meta.outputs.version, '-beta') && !contains(needs.meta.outputs.version, '-alpha'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: bucket-token
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          owner: polylint
+          repositories: scoop-bucket
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: actions/checkout@v7
+        with:
+          repository: polylint/scoop-bucket
+          token: ${{ steps.bucket-token.outputs.token }}
+          path: scoop-bucket
+          persist-credentials: true
+
+      - uses: xberg-io/actions/publish-scoop-manifests@v1
+        with:
+          bucket-dir: ${{ github.workspace }}/scoop-bucket
+          config-file: scripts/publish/scoop.json
+          tag: ${{ needs.meta.outputs.tag }}
+          version: ${{ needs.meta.outputs.version }}
+          github-repo: ${{ github.repository }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Commit and push to bucket
+        working-directory: scoop-bucket
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          git config user.name "polylint-release-helper[bot]"
+          git config user.email "357288453+polylint-release-helper[bot]@users.noreply.github.com"
+          if git diff --quiet bucket/ && [ -z "$(git status --porcelain bucket/)" ]; then
+            echo "No manifest changes; skipping commit."
+            exit 0
           fi
+          git add bucket/uncomment.json
+          git commit -m "uncomment ${VERSION}"
+          # Every polylint release pipeline pushes to this one shared bucket, so a concurrent release
+          # can land between our checkout and our push and reject it as non-fast-forward. Each repo
+          # touches only its own files, so rebasing onto the new tip and retrying is safe. ~keep
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD; then
+              exit 0
+            fi
+            echo "push rejected (attempt $attempt); rebasing onto the current bucket tip"
+            git fetch origin main
+            if ! git rebase origin/main; then
+              git rebase --abort || true
+              echo "::error::bucket rebase hit a real conflict; refusing to force the push"
+              exit 1
+            fi
+            sleep $((attempt * 3))
+          done
+          echo "::error::could not push to the bucket after 5 attempts"
+          exit 1
+
+  homebrew-bottles:
+    name: Build Homebrew bottle (${{ matrix.bottle_tag }})
+    needs: [meta, publish-homebrew-formula]
+    if: >-
+      !inputs.plugins-only && !cancelled() && needs.meta.result == 'success' && needs.publish-homebrew-formula.result == 'success'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, bottle_tag: arm64_tahoe, install_brew: false }
+          - { os: ubuntu-latest, bottle_tag: x86_64_linux, install_brew: true }
+          - { os: ubuntu-24.04-arm, bottle_tag: arm64_linux, install_brew: true }
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          owner: polylint
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - name: Install Homebrew (Linux)
+        if: ${{ matrix.install_brew }}
+        uses: xberg-io/actions/install-homebrew-linux@v1
+
+      - name: Build bottles
+        uses: xberg-io/actions/homebrew-build-bottles@v1
+        with:
+          tag: ${{ needs.meta.outputs.tag }}
+          version: ${{ needs.meta.outputs.version }}
+          tap: polylint/tap
+          formulas: |
+            uncomment
+          out-dir: ${{ github.workspace }}/bottle-json
+          github-repo: ${{ github.repository }}
+          token: ${{ steps.app-token.outputs.token }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: homebrew-bottle-json-${{ matrix.bottle_tag }}
+          path: ${{ github.workspace }}/bottle-json/*.json
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-homebrew-bottles:
+    name: Merge Homebrew bottle DSL
+    needs: [meta, publish-homebrew-formula, homebrew-bottles]
+    if: >-
+      !inputs.plugins-only && !cancelled() && needs.meta.result == 'success' && needs.publish-homebrew-formula.result == 'success' && needs.homebrew-bottles.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: tap-token
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          owner: polylint
+          repositories: homebrew-tap
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: actions/checkout@v7
+        with:
+          repository: polylint/homebrew-tap
+          token: ${{ steps.tap-token.outputs.token }}
+          path: homebrew-tap
+          persist-credentials: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ github.workspace }}/bottle-json
+          pattern: homebrew-bottle-json-*
+          merge-multiple: true
+
+      - uses: xberg-io/actions/homebrew-merge-bottles@v1
+        with:
+          tag: ${{ needs.meta.outputs.tag }}
+          version: ${{ needs.meta.outputs.version }}
+          tap-dir: ${{ github.workspace }}/homebrew-tap
+          json-dir: ${{ github.workspace }}/bottle-json
+          formulas: |
+            uncomment
+          github-repo: ${{ github.repository }}
+
+      - name: Commit and push bottle DSL
+        working-directory: homebrew-tap
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          git config user.name "polylint-release-helper[bot]"
+          git config user.email "357288453+polylint-release-helper[bot]@users.noreply.github.com"
+          if git diff --quiet Formula/; then
+            echo "No bottle DSL changes; skipping commit."
+            exit 0
+          fi
+          git add Formula/uncomment.rb
+          git commit -m "uncomment ${VERSION}: add bottle DSL"
+          # Every polylint release pipeline pushes to this one shared tap, so a concurrent release
+          # can land between our checkout and our push and reject it as non-fast-forward. Each repo
+          # touches only its own files, so rebasing onto the new tip and retrying is safe. ~keep
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD; then
+              exit 0
+            fi
+            echo "push rejected (attempt $attempt); rebasing onto the current tap tip"
+            git fetch origin main
+            if ! git rebase origin/main; then
+              git rebase --abort || true
+              echo "::error::tap rebase hit a real conflict; refusing to force the push"
+              exit 1
+            fi
+            sleep $((attempt * 3))
+          done
+          echo "::error::could not push to the tap after 5 attempts"
+          exit 1
 
   publish-plugin-opencode:
     name: Publish OpenCode and Pi plugin to npm
@@ -728,14 +1042,14 @@ jobs:
         with:
           ref: ${{ inputs.plugins-only && github.sha || needs.meta.outputs.tag }}
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - name: Setup Node.js
+        uses: xberg-io/actions/setup-mise@v1
         with:
-          node-version: "24"
+          # A dispatched tag can predate mise.toml; restore the config from the workflow's commit. ~keep
+          config-ref: ${{ github.sha }}
+          tools: node
       - name: Install ai-rulez
-        uses: xberg-io/actions/setup-ai-rulez@98adf87f1ed4c62a57ff56f9010d62faf42d4db6
-        with:
-          ai-rulez-version: "5.3.0"
-          source-revision: "bdabc8a6e9211de60ca1e4ad76225ac92fcf218f"
+        uses: xberg-io/actions/setup-ai-rulez@v1
       - name: Verify plugin versions and generated resources before publishing
         env:
           VERSION: ${{ needs.plugin-meta.outputs.version || needs.meta.outputs.version }}
@@ -755,7 +1069,7 @@ jobs:
           const pkg = require('./plugin/package.json');
           const packed = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
           if (packed.length !== 1) throw new Error('Expected exactly one packed plugin');
-          if (pkg.name !== '@goldziher/opencode-uncomment' || packed[0].version !== pkg.version) {
+          if (pkg.name !== '@polylint/opencode-uncomment' || packed[0].version !== pkg.version) {
             throw new Error('Unexpected npm plugin identity or version');
           }
           const files = packed[0].files.map(file => file.path);
@@ -834,10 +1148,7 @@ jobs:
           ref: ${{ inputs.plugins-only && github.sha || needs.meta.outputs.tag }}
           fetch-depth: 0
       - name: Install ai-rulez
-        uses: xberg-io/actions/setup-ai-rulez@98adf87f1ed4c62a57ff56f9010d62faf42d4db6
-        with:
-          ai-rulez-version: "5.3.0"
-          source-revision: "bdabc8a6e9211de60ca1e4ad76225ac92fcf218f"
+        uses: xberg-io/actions/setup-ai-rulez@v1
       - name: Verify plugin versions and generated resources before publishing
         env:
           VERSION: ${{ needs.plugin-meta.outputs.version || needs.meta.outputs.version }}
@@ -846,9 +1157,12 @@ jobs:
           python3 scripts/sync_plugin_version.py --expect "$VERSION"
           python3 scripts/sync_public_skills.py --check
           ai-rulez verify --plugin
-      - uses: astral-sh/setup-uv@v10.3.0
+      - name: Setup Python and uv
+        uses: xberg-io/actions/setup-mise@v1
         with:
-          python-version: "3.13"
+          # A dispatched tag can predate mise.toml; restore the config from the workflow's commit. ~keep
+          config-ref: ${{ github.sha }}
+          tools: python uv
       - name: Read the verified Hermes package version
         id: wheel-version
         run: |

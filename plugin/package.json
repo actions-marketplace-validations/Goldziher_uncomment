@@ -1,6 +1,8 @@
 {
   "author": {
-    "name": "Goldziher"
+    "email": "nhirschfeld@gmail.com",
+    "name": "Na'aman Hirschfeld",
+    "url": "https://github.com/Goldziher"
   },
   "dependencies": {
     "@opencode/plugin": "^2.0.26"
@@ -24,6 +26,7 @@
     "README.md",
     "assets/"
   ],
+  "homepage": "https://github.com/polylint/uncomment",
   "keywords": [
     "code-cleanup",
     "comments",
@@ -33,7 +36,7 @@
   ],
   "license": "MIT",
   "main": ".opencode/plugins/uncomment.js",
-  "name": "@goldziher/opencode-uncomment",
+  "name": "@polylint/opencode-uncomment",
   "pi": {
     "prompts": [],
     "skills": [
@@ -42,8 +45,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Goldziher/uncomment"
+    "url": "https://github.com/polylint/uncomment"
   },
   "type": "module",
-  "version": "3.10.3"
+  "version": "3.12.3"
 }
